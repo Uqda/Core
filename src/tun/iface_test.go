@@ -26,3 +26,27 @@ func TestWriterExitsOnCoreShutdown(t *testing.T) {
 		t.Fatal("writer blocked after core shutdown")
 	}
 }
+
+type countingReader struct {
+	ReadWriteCloser
+	left int
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	if r.left == 0 {
+		return 0, io.EOF
+	}
+	r.left--
+	return copy(p, "packet"), nil
+}
+
+// With the TUN disabled (IfName: none) there is no writer, so packets are read
+// and their buffers go straight back to the pool for the next read.
+func TestDisabledInterfaceReusesBuffers(t *testing.T) {
+	reader := &countingReader{left: 64}
+	adapter := &TunAdapter{rwc: reader, log: log.New(io.Discard, "", 0)}
+	adapter.queue()
+	if reader.left != 0 {
+		t.Fatalf("stopped with %d packets unread", reader.left)
+	}
+}

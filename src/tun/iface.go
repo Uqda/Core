@@ -40,17 +40,17 @@ func (tun *TunAdapter) queue() {
 		defer close(tun.ch)
 	}
 	for {
-		p := bufPool.Get().(*[bufPoolSize]byte)[:]
-		n, err := tun.rwc.Read(p)
+		buf := bufPool.Get().(*[bufPoolSize]byte)
+		n, err := tun.rwc.Read(buf[:])
 		if err != nil {
-			bufPool.Put(p) // nolint:staticcheck
+			bufPool.Put(buf)
 			tun.log.Errorln("Exiting TUN writer due to core read error:", err)
 			return
 		}
 		if tun.ch != nil {
-			tun.ch <- p[:n]
+			tun.ch <- buf[:n]
 		} else {
-			bufPool.Put(p) // nolint:staticcheck
+			bufPool.Put(buf)
 		}
 	}
 }

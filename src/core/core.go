@@ -134,11 +134,14 @@ func New(cert *tls.Certificate, logger Logger, opts ...SetupOption) (*Core, erro
 	for listenaddr := range c.config._listeners {
 		u, err := url.Parse(string(listenaddr))
 		if err != nil {
-			c.log.Errorf("Invalid listener URI %q specified, ignoring\n", listenaddr)
+			// The URI, and an error about it, may contain a link password.
+			c.log.Errorln("Ignoring a Listen entry that is not a valid URI; check it with -checkconf")
 			continue
 		}
 		if _, err = c.links.listen(u, "", false); err != nil {
-			c.log.Errorf("Failed to start listener %q: %s\n", listenaddr, err)
+			// Network errors name the address. Never log the URI itself: it may
+			// contain a link password.
+			c.log.Errorln("Failed to start a listener:", err)
 		}
 	}
 	return c, nil
