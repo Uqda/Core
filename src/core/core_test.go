@@ -110,7 +110,7 @@ func CreateAndConnectTwo(t testing.TB, verbose bool) (nodeA *Core, nodeB *Core) 
 
 // WaitConnected waits up to five seconds for both nodes to join the routing tree.
 func WaitConnected(nodeA, nodeB *Core) bool {
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		time.Sleep(100 * time.Millisecond)
 		if len(nodeA.GetTree()) > 1 && len(nodeB.GetTree()) > 1 {
 			// Routing-tree visibility precedes session readiness; allow the
@@ -130,7 +130,7 @@ func CreateEchoListener(t testing.TB, nodeA *Core, bufLen int, repeats int) chan
 	go func() {
 		buf := make([]byte, bufLen)
 		res := make([]byte, bufLen)
-		for i := 0; i < repeats; i++ {
+		for range repeats {
 			n, from, err := nodeA.ReadFrom(buf)
 			if err != nil {
 				t.Error(err)
@@ -567,4 +567,53 @@ func TestGroupPassword(t *testing.T) {
 
 	_, _, err = connC.ReadFrom(buf[:])
 	requireError(t, err)
+}
+
+func TestPeerCountCallback(t *testing.T) {
+	newNode := func() *Core {
+		cfg := config.GenerateConfig()
+		if err := cfg.GenerateSelfSignedCertificate(); err != nil {
+			t.Fatal(err)
+		}
+		node, err := New(cfg.Certificate, GetLoggerWithPrefix("", false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(node.Stop)
+		return node
+	}
+	a, b := newNode(), newNode()
+	inbound, outbound := make(chan int, 4), make(chan int, 4)
+	expect := func(counts <-chan int, want int) {
+		t.Helper()
+		select {
+		case got := <-counts:
+			if got != want {
+				t.Fatalf("got %d connected peers, want %d", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("timed out waiting for %d connected peers", want)
+		}
+	}
+	a.SetPeersCallback(func(n int) { inbound <- n })
+	b.SetPeersCallback(func(n int) { outbound <- n })
+	expect(inbound, 0)
+	expect(outbound, 0)
+	listener, err := a.Listen(&url.URL{Scheme: "tcp", Host: "127.0.0.1:0"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer := &url.URL{Scheme: "tcp", Host: listener.Addr().String()}
+	if err := b.AddPeer(peer, ""); err != nil {
+		t.Fatal(err)
+	}
+	expect(inbound, 1)
+	expect(outbound, 1)
+	b.SetPeersCallback(func(n int) { outbound <- n })
+	expect(outbound, 1)
+	if err := b.RemovePeer(peer, ""); err != nil {
+		t.Fatal(err)
+	}
+	expect(outbound, 0)
+	expect(inbound, 0)
 }

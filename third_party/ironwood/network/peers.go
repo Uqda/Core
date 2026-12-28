@@ -33,6 +33,9 @@ func (ps *peers) init(c *core) {
 }
 
 func (ps *peers) addPeer(key publicKey, conn net.Conn, prio uint8) (*peer, error) {
+	if !types.IsPublicKeyValid(key) {
+		return nil, types.ErrBadKey
+	}
 	var p *peer
 	var err error
 	ps.core.pconn.closeMutex.Lock()
@@ -203,13 +206,11 @@ func (w *peerWriter) sendPacket(pType wirePacketType, data wireEncodeable, done 
 		if bufSize > w.peer.peers.core.config.peerMaxMessageSize {
 			return
 		}
-		writeBuf := allocBytes(0)
+		writeBuf := allocBytes(wireSizeUint(bufSize) + int(bufSize))
 		defer freeBytes(writeBuf)
-		// The +1 is from 1 byte for the pType
-		writeBuf = binary.AppendUvarint(writeBuf[:], bufSize)
+		writeBuf = binary.AppendUvarint(writeBuf[:0], bufSize)
 		var err error
-		writeBuf, err = wireEncode(writeBuf, byte(pType), data)
-		if err != nil {
+		if writeBuf, err = wireEncode(writeBuf, byte(pType), data); err != nil {
 			panic(err)
 		}
 		w._write(writeBuf, pType)

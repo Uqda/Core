@@ -458,7 +458,7 @@ func run() int {
 		return 1
 	}
 
-	if notifyFd != nil && *notifyFd > 0 {
+	if notifyFd != nil && *notifyFd > 2 { // never stdin, stdout or stderr
 		f := os.NewFile(uintptr(*notifyFd), "notifyfd")
 		if _, err := f.Write([]byte{0x0a}); err != nil {
 			logger.Warnln("Unable to notify service manager:", err)

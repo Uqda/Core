@@ -73,6 +73,15 @@ func (c *Core) GetSelf() SelfInfo {
 	return self
 }
 
+// SetPeersCallback reports the number of established peer links now and on
+// every change. A nil callback unregisters it.
+func (c *Core) SetPeersCallback(cb func(int)) {
+	phony.Block(&c.links, func() {
+		c.links._peersCB = cb
+		c.links._notifyPeers()
+	})
+}
+
 // GetPeers returns a snapshot of peer state.
 func (c *Core) GetPeers() []PeerInfo {
 	peers := []PeerInfo{}
@@ -91,8 +100,7 @@ func (c *Core) GetPeers() []PeerInfo {
 			peerinfo.LastErrorTime = state._errtime
 			if c := state._conn; c != nil {
 				conn = c
-				peerinfo.Up = true
-				peerinfo.Inbound = state.linkType == linkTypeIncoming
+				peerinfo.Inbound = info.linkType == linkTypeIncoming
 				peerinfo.RXBytes = atomic.LoadUint64(&c.rx)
 				peerinfo.TXBytes = atomic.LoadUint64(&c.tx)
 				peerinfo.RXRate = atomic.LoadUint64(&c.rxrate)
@@ -101,6 +109,7 @@ func (c *Core) GetPeers() []PeerInfo {
 				peerinfo.Fresh = c.fresh.Load()
 			}
 			if p, ok := conns[conn]; ok {
+				peerinfo.Up = true
 				peerinfo.Key = p.Key
 				peerinfo.Root = p.Root
 				peerinfo.Port = p.Port
@@ -212,7 +221,8 @@ func (c *Core) AddPeer(u *url.URL, sintf string) error {
 	return c.links.add(u, sintf, linkTypePersistent)
 }
 
-// RemovePeer removes a peer. The peer should be specified in URI format, see AddPeer.
+// RemovePeer removes a configured peer using the URI and interface passed to AddPeer.
+// It returns ErrLinkNotConfigured for incoming connections and peers added by CallPeer.
 // The peer is not disconnected immediately.
 func (c *Core) RemovePeer(u *url.URL, sintf string) error {
 	return c.links.remove(u, sintf, linkTypePersistent)
@@ -241,7 +251,7 @@ type AddHandler interface {
 }
 
 // AddHandlerFunc handles one admin request.
-type AddHandlerFunc func(json.RawMessage) (interface{}, error)
+type AddHandlerFunc func(json.RawMessage) (any, error)
 
 // SetAdmin must be called after Init and before Start.
 // It sets the admin handler for NodeInfo and the Debug admin functions.

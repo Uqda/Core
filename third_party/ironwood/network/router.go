@@ -49,7 +49,7 @@ type router struct {
 	infos      map[publicKey]routerInfo
 	timers     map[publicKey]*time.Timer
 	ancs       map[publicKey][]publicKey // Peer ancestry info
-	cache      map[publicKey][]peerPort  // Cache path slice for each peer
+	cache      map[publicKey]routerPath  // Cache root and path for each node
 	lags       map[*peer]time.Duration   // Latency for a given *peer to respond with a valid sigres, exponentially weighted average
 	requests   map[publicKey]routerSigReq
 	responses  map[publicKey]routerSigRes
@@ -62,6 +62,11 @@ type router struct {
 	mainTimer  *time.Timer
 }
 
+type routerPath struct {
+	root publicKey
+	path []peerPort
+}
+
 func (r *router) init(c *core) {
 	r.core = c
 	r.pathfinder.init(r)
@@ -72,7 +77,7 @@ func (r *router) init(c *core) {
 	r.infos = make(map[publicKey]routerInfo)
 	r.timers = make(map[publicKey]*time.Timer)
 	r.ancs = make(map[publicKey][]publicKey)
-	r.cache = make(map[publicKey][]peerPort)
+	r.cache = make(map[publicKey]routerPath)
 	r.lags = make(map[*peer]time.Duration)
 	r.requests = make(map[publicKey]routerSigReq)
 	r.responses = make(map[publicKey]routerSigRes)
@@ -283,8 +288,10 @@ func (r *router) _fix() {
 			bestRoot, bestParent, bestCost = pRoot, pk, cost
 		}
 	}
-	if r.refresh || r.doRoot1 || r.doRoot2 || self.parent != bestParent {
-		res, isIn := r.responses[bestParent]
+	res, isIn := r.responses[bestParent]
+	// The same parent can assign us a different port after a reconnect.
+	portChanged := isIn && res.port != self.port
+	if r.refresh || r.doRoot1 || r.doRoot2 || self.parent != bestParent || portChanged {
 		switch {
 		case isIn && bestRoot != r.core.crypto.publicKey && r._useResponse(bestParent, &res):
 			// Somebody else should be root
@@ -597,11 +604,12 @@ func (r *router) sendTraffic(tr *traffic) {
 
 func (r *router) handleTraffic(from phony.Actor, tr *traffic) {
 	r.Act(from, func() {
-		if p := r._lookup(tr.path, &tr.watermark); p != nil {
-			p.sendTraffic(r, tr)
-		} else if tr.dest == r.core.crypto.publicKey {
+		// The destination key remains valid even if the tree coordinates are stale.
+		if tr.dest == r.core.crypto.publicKey {
 			r.pathfinder._resetTimeout(tr.source)
 			r.core.pconn.handleTraffic(r, tr)
+		} else if p := r._lookup(tr.path, &tr.watermark); p != nil {
+			p.sendTraffic(r, tr)
 		} else {
 			// Not addressed to us, and we don't know a next hop.
 			// The path is broken, so do something about that.
@@ -634,6 +642,9 @@ func (r *router) _getRootAndDists(dest publicKey) (publicKey, map[publicKey]uint
 }
 
 func (r *router) _getRootAndPath(dest publicKey) (publicKey, []peerPort) {
+	if cached, ok := r.cache[dest]; ok {
+		return cached.root, cached.path
+	}
 	var ports []peerPort
 	visited := make(map[publicKey]struct{})
 	var root publicKey
@@ -661,17 +672,19 @@ func (r *router) _getRootAndPath(dest publicKey) (publicKey, []peerPort) {
 	for left, right := 0, len(ports)-1; left < right; left, right = left+1, right-1 {
 		ports[left], ports[right] = ports[right], ports[left]
 	}
+	r.cache[dest] = routerPath{root: root, path: ports}
 	return root, ports
 }
 
 func (r *router) _getDist(destPath []peerPort, key publicKey) uint64 {
-	// We cache the keyPath to avoid allocating slices for every lookup
-	var keyPath []peerPort
-	if cached, isIn := r.cache[key]; isIn {
-		keyPath = cached
-	} else {
-		_, keyPath = r._getRootAndPath(key)
-		r.cache[key] = keyPath
+	root, keyPath := r._getRootAndPath(key)
+	if info, ok := r.infos[root]; !ok || info.parent != root {
+		// A failed ancestry walk is not the empty path of a real root.
+		return ^uint64(0)
+	}
+	if selfRoot, _ := r._getRootAndPath(r.core.crypto.publicKey); root != selfRoot {
+		// Coordinates from different roots are not comparable.
+		return ^uint64(0)
 	}
 	end := len(destPath)
 	if len(keyPath) < end {
@@ -707,8 +720,17 @@ func (r *router) _lookup(path []peerPort, watermark *uint64) *peer {
 	candidates := _candidates[:0]
 	for k, ps := range r.peers {
 		if dist := r._getDist(path, k); dist < bestDist {
+			// Keep only links with the lowest priority value for this peer.
+			start := len(candidates)
+			prio := ^uint8(0)
 			for p := range ps {
-				candidates = append(candidates, p)
+				if p.prio < prio {
+					candidates = candidates[:start]
+					prio = p.prio
+				}
+				if p.prio == prio {
+					candidates = append(candidates, p)
+				}
 			}
 		}
 	}
@@ -730,12 +752,6 @@ func (r *router) _lookup(path []peerPort, watermark *uint64) *peer {
 		case bestPeer == nil:
 			// Start with the first candidate to try & improve upon.
 			accept()
-		case p.key == bestPeer.key && p.prio < bestPeer.prio:
-			// If the key is the same, select the link with the lowest priority.
-			accept()
-		case p.key == bestPeer.key && p.prio > bestPeer.prio:
-			// If the key is the same, ignore links with higher priorities.
-			continue
 		case cost*dist < bestCost*bestDist:
 			// This is the main goal, minimize cost of link * remaining distance to destination.
 			accept()
@@ -862,6 +878,9 @@ type routerSigRes struct {
 }
 
 func (res *routerSigRes) check(node, parent publicKey) bool {
+	if res.port == 0 && node != parent {
+		return false
+	}
 	bs := res.bytesForSig(node, parent)
 	return parent.verify(bs, &res.psig)
 }

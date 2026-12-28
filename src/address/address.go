@@ -68,7 +68,7 @@ func AddrForKey(publicKey ed25519.PublicKey) *Address {
 	ones := 0
 	bits := byte(0)
 	nBits := 0
-	for idx := 0; idx < 8*len(buf); idx++ {
+	for idx := range 8 * len(buf) {
 		bit := (buf[idx/8] & (0x80 >> byte(idx%8))) >> byte(7-(idx%8))
 		if !done && bit != 0 {
 			if ones == maxAddressLeadingOnes {
@@ -119,7 +119,7 @@ func SubnetForKey(publicKey ed25519.PublicKey) *Subnet {
 func (a *Address) GetKey() ed25519.PublicKey {
 	var key [ed25519.PublicKeySize]byte
 	ones := int(a[prefixLength])
-	for idx := 0; idx < ones; idx++ {
+	for idx := range ones {
 		key[idx/8] |= 0x80 >> byte(idx%8)
 	}
 	keyOffset := ones + 1

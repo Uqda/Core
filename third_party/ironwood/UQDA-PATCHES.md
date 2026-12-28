@@ -1,8 +1,8 @@
 # Uqda's pinned Ironwood snapshot
 
 Base: `github.com/Arceliar/ironwood`
-commit `cc7fdd2b785ff05f1ec5d7a48c4d2bffb2f50588`
-module `v0.0.0-20260924233544-cc7fdd2b785f`.
+commit `92de31e0fe098c4f99f5569795200e9850d55c64`
+module `v0.0.0-20261220114315-92de31e0fe09`.
 
 The upstream sources, COPYRIGHT and MPL-2.0 LICENSE are preserved. This is a local
 replacement for that exact snapshot, not a new upstream release or endorsement.
@@ -21,6 +21,11 @@ Local changes:
   not a unique password-storage salt. Keep group passwords strong and random.
 - `encrypted/crypto_test.go`: pinned KDF vector, unchanged empty/public mode,
   same/different/absent password handshakes, and rejection of legacy signatures.
+- `encrypted/crypto.go`, `encrypted/session.go`: key agreement reports
+  unusable X25519 keys as an error, and session messages carrying them are
+  dropped. The derived key is unchanged for every valid key.
+- `encrypted/lowpoint_test.go`: refusal of low-order keys and byte-for-byte
+  agreement with NaCl box.
 
 No packet formats, routing decisions or public-mode wire versions are changed.
 Private-group authentication IS changed: every group member must upgrade together
