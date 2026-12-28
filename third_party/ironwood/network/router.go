@@ -562,6 +562,9 @@ func (r *router) _handleAnnounce(p *peer, ann *routerAnnounce) {
 			// The info they sent us could have been expired (see below in this function)
 			// So we need to set that an update is required, as if our refresh timer has passed
 			r.refresh = true
+			// The responses we hold were signed for our old seq and are useless now
+			// Ask again right away, or we would become root until new ones arrive
+			r._sendReqs()
 		}
 		// No point in sending this back to the original sender
 		r.sent[p.key][ann.key] = struct{}{}

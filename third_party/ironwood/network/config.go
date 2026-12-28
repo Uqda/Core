@@ -13,6 +13,8 @@ type config struct {
 	peerKeepAliveDelay time.Duration
 	peerTimeout        time.Duration
 	peerMaxMessageSize uint64
+	queueBurstSize     uint64
+	queueMaxDelay      time.Duration
 	bloomTransform     func(ed25519.PublicKey) ed25519.PublicKey
 	pathNotify         func(ed25519.PublicKey)
 	pathTimeout        time.Duration
@@ -62,6 +64,17 @@ func WithPeerTimeout(duration time.Duration) Option {
 func WithPeerMaxMessageSize(size uint64) Option {
 	return func(c *config) {
 		c.peerMaxMessageSize = size
+	}
+}
+
+// WithQueueBurst lets a packet queue grow to size bytes while its oldest packet
+// has waited less than maxDelay. Fast links then absorb bursts, and slow links
+// still drop early instead of building up delay. Without it, queues hold at
+// most the maximum message size.
+func WithQueueBurst(size uint64, maxDelay time.Duration) Option {
+	return func(c *config) {
+		c.queueBurstSize = size
+		c.queueMaxDelay = maxDelay
 	}
 }
 

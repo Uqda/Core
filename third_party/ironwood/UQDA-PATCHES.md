@@ -26,6 +26,15 @@ Local changes:
   dropped. The derived key is unchanged for every valid key.
 - `encrypted/lowpoint_test.go`: refusal of low-order keys and byte-for-byte
   agreement with NaCl box.
+- `network/config.go`, `packetqueue.go`, `peers.go`, `packetconn.go`: optional
+  `WithQueueBurst`. Queues may grow beyond the message size limit while packets
+  are not waiting long. `packetqueue_test.go` covers it.
+- `network/router.go`: a node that learns of its own newer announcement after a
+  restart asks its peers for new responses at once, so it no longer makes itself
+  root for about a second. Found and described by @junkerderprovinz in
+  yggdrasil-network/yggdrasil-go#1422. `restart_test.go` covers it.
+- `encrypted/session.go`: the session timer, touched by every packet, is reused
+  instead of recreated (yggdrasil-network/yggdrasil-go#1421).
 
 No packet formats, routing decisions or public-mode wire versions are changed.
 Private-group authentication IS changed: every group member must upgrade together
