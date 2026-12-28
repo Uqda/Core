@@ -38,6 +38,7 @@ cp contrib/msi/updateconfig.bat updateconfig.bat
 # License files installed next to the binaries. wintun.dll may only be
 # redistributed with its unmodified license notice.
 cp LICENSE LICENSE.txt
+cp LICENSE.GPL-3.0 LICENSE.GPL-3.0.txt
 
 # Work out metadata for the package info
 PKGNAME=$(sh contrib/semver/name.sh)
@@ -199,6 +200,8 @@ cat > wix.xml << EOF
             <File Id="LicenseTxt" Name="LICENSE.txt" DiskId="1" Source="LICENSE.txt" KeyPath="yes" />
             <File Id="NoticeMd" Name="NOTICE.md" DiskId="1" Source="NOTICE.md" />
             <File Id="ThirdPartyMd" Name="THIRD_PARTY_LICENSES.md" DiskId="1" Source="THIRD_PARTY_LICENSES.md" />
+            <File Id="GplTxt" Name="LICENSE.GPL-3.0.txt" DiskId="1" Source="LICENSE.GPL-3.0.txt" />
+            <File Id="ThirdPartyTxt" Name="THIRD_PARTY_LICENSES.txt" DiskId="1" Source="THIRD_PARTY_LICENSES.txt" />
             <File Id="PrivacyMd" Name="PRIVACY.md" DiskId="1" Source="PRIVACY.md" />
             <File Id="WintunLicense" Name="wintun-LICENSE.txt" DiskId="1" Source="wintun/LICENSE.txt" />
           </Component>

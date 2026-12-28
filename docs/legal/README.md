@@ -12,10 +12,10 @@ example, a *Rechtsanwalt* or *Steuerberater*) before they are decided.
 | LGPLv3 + linking exception kept verbatim from upstream | [LICENSE](../../LICENSE), checked identical to upstream on 2026-11-09 |
 | Upstream copyright notices kept | The only upstream source header (`src/tun/tun_windows.go`) is unchanged |
 | Attribution, fork point, modifications, non-affiliation | [NOTICE](../../NOTICE.md) |
-| Inventory of every third-party component and its license, kept complete by CI | [THIRD_PARTY_LICENSES](../../THIRD_PARTY_LICENSES.md), `contrib/licenses/check.sh` |
+| Inventory of every third-party component and its license, kept complete by CI | [THIRD_PARTY_LICENSES](../../THIRD_PARTY_LICENSES.md) and [the full texts](../../THIRD_PARTY_LICENSES.txt), `contrib/licenses` |
 | MPL-2.0 source of the modified Ironwood | [third_party/ironwood](../../third_party/ironwood) |
 | `wintun.dll` shipped unmodified with its license | Windows MSI installs `wintun-LICENSE.txt` beside it |
-| License files in every package | `.deb`: `/usr/share/doc/uqda/`; MSI: install folder; Docker: `/usr/share/licenses/uqda/` plus OCI `source` and `licenses` labels |
+| Full license texts of Uqda, the GNU GPL and every component, with every copy | Built into the program (`uqda licenses`; `Licenses()` in the mobile SDKs), so the Linux archive and SDKs are covered too. Also as files in the `.deb` (`/usr/share/doc/uqda/`), MSI (install folder), macOS package (`/usr/local/share/doc/uqda/`) and Docker image (`/usr/share/licenses/uqda/`). 26.1.1 and earlier listed the licenses but did not include all texts, and its Linux archive and macOS package had none |
 | Privacy information, no telemetry | [PRIVACY](../../PRIVACY.md) |
 | Experimental status, no anonymity, user responsibility (English and Arabic) | [README](../../README.md), [README.ar](../../README.ar.md) |
 | Vulnerability reporting, response targets, safe harbour, abuse contact | [SECURITY](../../SECURITY.md) |
@@ -53,6 +53,6 @@ They are not done by automation on purpose.
 | Signing releases (Windows Authenticode, Apple notarisation, Sigstore or GPG) and an SBOM | Integrity and the EU Cyber Resilience Act's expectations for software in the EU market | Owner (certificates cost money) |
 | Trademark search for "Uqda" / "عُقدة" (EUIPO, WIPO) before registering a mark | Avoids conflicts with existing marks | Owner ⚖️ |
 | Legal form (for example an Austrian *Verein*) before accepting donations or signing contracts | Separates personal liability from the project; affects taxes | Owner ⚖️ |
-| Role under the Cyber Resilience Act (non-commercial open-source project, or "open-source steward" if a legal entity supports it) | Determines which CRA duties apply from 2027 | Owner ⚖️ |
+| Role under the Cyber Resilience Act | Reporting duties for manufacturers started on 11 September 2026; for open-source stewards they are [reported to start on 11 December 2027](https://www.anwalt.de/rechtstipps/cyber-resilience-act-reporting-for-open-source-software-stewards-11-september-2026-or-11-december-2027-282162.html). Free software that is not monetised is [generally described as outside its scope](https://www.traverssmith.com/knowledge/knowledge-container/the-eu-cyber-resilience-acts-vulnerability-and-incident-reporting-requirements-are-now-live/), so confirm **before** selling anything, offering paid support or founding a legal entity | Owner ⚖️ |
 | Publishing mobile apps in app stores | Store terms and the LGPL's relinking requirements must fit together | Owner ⚖️ |
 | A mirror outside GitHub (for example Codeberg) | Keeps the source available if one host fails | Owner |

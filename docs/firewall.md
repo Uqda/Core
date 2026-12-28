@@ -13,7 +13,8 @@ by default and lets you open exactly what you need.
   the protocol and the destination port.
 - **Senders are authenticated.** A packet's source address has already been
   checked against the public key of the encrypted session that carried it,
-  so a rule for a key or address cannot be satisfied by spoofing.
+  so a rule for a key or node address cannot be satisfied by spoofing. A rule
+  for a `/64` subnet is weaker: see below.
 - **Ping is a separate switch** (`AllowPing`). ICMPv6 errors such as
   *Packet Too Big* are always allowed, because path MTU discovery needs them.
 - It filters only traffic arriving over Uqda. Your LAN and the internet are
@@ -37,8 +38,8 @@ Firewall: {
     # A web app for two trusted nodes, identified by public key
     { Sources: ["9f2c...64 hex characters...", "41ab...64 hex characters..."], Protocol: "tcp", Ports: ["8080"] }
 
-    # Everything from my own other machine's routed /64
-    { Sources: ["300:1234:5678:9abc::/64"], Protocol: "any" }
+    # Everything from my own other machine, including devices in its routed /64
+    { Sources: ["c07d...64 hex characters..."], Protocol: "any" }
 
     # A public service anyone on the network may use
     { Sources: ["*"], Protocol: "tcp", Ports: ["443"] }
@@ -52,6 +53,12 @@ Firewall: {
 | `Protocol` | `tcp`, `udp`, `icmp` or `any`. Default `any`. |
 | `Ports` | Destination ports such as `"22"` or ranges such as `"8000-8100"`. Omit to allow every port. Only for `tcp` and `udp`. |
 | `Comment` | Free text shown by `uqda firewall`. |
+
+**Prefer public keys.** A key identifies one node exactly and covers its address
+and its whole `/64`. A `/64` rule matches only 48 bits of the key, so someone
+with enough computing power can find another key that satisfies it. Uqda accepts
+such rules but warns about them at startup, in `uqda firewall` and in
+`uqda status`.
 
 Find a node's address with `uqda info` on that node, or its public key in the
 same output. Validate changes before restarting:

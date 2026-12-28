@@ -165,6 +165,10 @@ func diagnoseNode(endpoint string) doctorReport {
 			Hint: "Add Firewall: { Enabled: true, AllowPing: true, Rules: [] } to uqda.conf, allow the services you need, then restart Uqda.",
 		})
 	} else {
+		for _, warning := range fw.Warnings {
+			report.Checks = append(report.Checks, doctorCheck{Name: "Firewall rule", Status: "warn", Detail: warning + ".",
+				Hint: "Run uqda info on that node to see its public key."})
+		}
 		report.Checks = append(report.Checks, doctorCheck{Name: "Firewall", Status: "pass", Detail: fmt.Sprintf("Inbound firewall is on with %d rule(s).", len(fw.Rules))})
 	}
 

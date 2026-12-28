@@ -407,6 +407,11 @@ func run() int {
 		} else {
 			logger.Infof("Inbound firewall enabled with %d rule(s); ping %s", len(cfg.Firewall.Rules), map[bool]string{true: "allowed", false: "blocked"}[cfg.Firewall.AllowPing])
 		}
+		if fw != nil {
+			for _, warning := range firewall.Warnings(cfg.Firewall) {
+				logger.Warnln(warning)
+			}
+		}
 		if n.admin != nil {
 			firewall.SetupAdminHandlers(n.admin, rwc.Firewall)
 		}

@@ -40,6 +40,8 @@ Thumbs.db
 *.wixpdb
 /wix.xml
 /updateconfig.bat
+/LICENSE.txt
+/LICENSE.GPL-3.0.txt
 /wintun/
 /wintun.zip
 /vendor/

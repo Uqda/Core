@@ -64,6 +64,7 @@ type flowKey struct {
 // Firewall filters inbound overlay packets. A nil *Firewall allows everything.
 type Firewall struct {
 	allowPing bool
+	warnings  []string
 	rules     []rule
 
 	mu        sync.Mutex
@@ -83,6 +84,7 @@ func New(cfg config.FirewallConfig) (*Firewall, error) {
 	}
 	f := &Firewall{
 		allowPing: cfg.AllowPing,
+		warnings:  Warnings(cfg),
 		flows:     make(map[flowKey]time.Time),
 		recent:    make(map[[16]byte]time.Time),
 		now:       time.Now,
@@ -106,6 +108,22 @@ func Validate(cfg config.FirewallConfig) []string {
 		}
 	}
 	return problems
+}
+
+// Warnings describes valid rules that are weaker than they look. A /64 holds
+// only 48 bits of its owner's key, so someone with enough computing power can
+// find another key for the same /64 and satisfy the rule. The owner's public
+// key identifies the node exactly and also covers its whole /64.
+func Warnings(cfg config.FirewallConfig) []string {
+	var warnings []string
+	for i, r := range cfg.Rules {
+		for _, src := range r.Sources {
+			if strings.HasSuffix(strings.TrimSpace(src), "/64") {
+				warnings = append(warnings, fmt.Sprintf("Firewall rule %d trusts the subnet %s, which can be forged with enough computing power; use the node's public key instead, it covers the same subnet", i+1, strings.TrimSpace(src)))
+			}
+		}
+	}
+	return warnings
 }
 
 func compileRule(r config.FirewallRule) (rule, error) {
@@ -468,6 +486,7 @@ type Status struct {
 	Enabled     bool     `json:"enabled"`
 	AllowPing   bool     `json:"allow_ping"`
 	Rules       []string `json:"rules"`
+	Warnings    []string `json:"warnings,omitempty"`
 	ActiveFlows int      `json:"active_flows"`
 	Allowed     uint64   `json:"allowed_packets"`
 	Dropped     uint64   `json:"dropped_packets"`
@@ -494,6 +513,7 @@ func (f *Firewall) Status() Status {
 		Enabled:     true,
 		AllowPing:   f.allowPing,
 		Rules:       rules,
+		Warnings:    f.warnings,
 		ActiveFlows: active,
 		Allowed:     f.allowed.Load(),
 		Dropped:     f.dropped.Load(),

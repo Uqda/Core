@@ -69,7 +69,8 @@ import (
 	"net/netip"
 )
 
-var uqda = netip.MustParsePrefix("200::/7")
+// Node addresses. Subnet addresses (300::/8) are not proof of identity.
+var uqda = netip.MustParsePrefix("200::/8")
 
 // Only these nodes may use the service; get each address from `uqda info`.
 var allowed = map[netip.Addr]bool{
@@ -95,8 +96,11 @@ func main() {
 
 Rules worth following:
 
-- Trust the address only for connections that arrived over Uqda, from `200::/7`
-  (a node) or `300::/7` (a device in that node's subnet).
+- Trust the address only for connections that arrived over Uqda from
+  `200::/8`, a node. **Do not use `300::/8` subnet addresses as identity**: they
+  hold too little of the key and can be forged with enough computing power
+  ([why](how-it-works.md#2-identity-and-addresses)).
+- Compare the whole address, never only its beginning.
 - Listening on `[::]` also accepts your LAN and the internet. Bind to your
   Uqda address if the service is for Uqda only.
 - The network hides content, not who is talking: do not build on Uqda for

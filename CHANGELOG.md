@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased (beta)
+
+- Everything Yggdrasil fixed since Uqda was forked, up to its 0.5.16: races and
+  leaks in peer links, a multicast deadlock, routing after reconnects, public
+  key validation and more. Peers can choose an IP version with `?resolve=a` or
+  `?resolve=aaaa`, and mobile apps can follow the number of connected peers.
+- Security: firewall rules for a `300::/8` subnet now produce a warning. A `/64`
+  holds too little of its owner's key to prove identity, and such subnets have
+  been taken over on the network. Use the node's public key instead; it covers
+  the same subnet. The documentation no longer calls these addresses proof of
+  identity.
+- `uqda licenses` prints the full license texts of Uqda and everything it
+  contains. They are now part of every download, including the Linux archive,
+  the macOS package and the mobile SDKs, which did not have them before.
+- The Windows installer builds again on current build machines.
+
 ## Uqda 26.1.1
 
 Release date: 2026-11-09. Machine version: `26.1.1`; tag: `v26.1.1`.

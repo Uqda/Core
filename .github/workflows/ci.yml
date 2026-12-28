@@ -110,6 +110,8 @@ jobs:
           go-version-file: "go.mod"
       - name: Allowed licenses, all listed in THIRD_PARTY_LICENSES.md
         run: sh contrib/licenses/check.sh
+      - name: Full license texts are included and current
+        run: go run ./contrib/licenses -check
 
   vulncheck:
     name: Vulnerability scan

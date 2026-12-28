@@ -9,9 +9,11 @@ INSTALLVERSION=$(sh contrib/semver/version.sh --installer)
 TITLE=$(sh contrib/semver/version.sh --display)
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT HUP INT TERM
-mkdir -p "$STAGE/root/usr/local/bin" "$STAGE/root/Library/LaunchDaemons" "$STAGE/scripts"
+mkdir -p "$STAGE/root/usr/local/bin" "$STAGE/root/Library/LaunchDaemons" "$STAGE/root/usr/local/share/doc/uqda" "$STAGE/scripts"
 cp uqda uqdactl "$STAGE/root/usr/local/bin/"
 cp contrib/macos/uqda.plist "$STAGE/root/Library/LaunchDaemons/"
+cp LICENSE LICENSE.GPL-3.0 NOTICE.md THIRD_PARTY_LICENSES.md THIRD_PARTY_LICENSES.txt PRIVACY.md "$STAGE/root/usr/local/share/doc/uqda/"
+chmod 644 "$STAGE"/root/usr/local/share/doc/uqda/*
 cp contrib/packaging/install-config.sh "$STAGE/scripts/install-config"
 cat > "$STAGE/scripts/postinstall" <<'EOF'
 #!/bin/sh
