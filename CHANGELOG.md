@@ -26,6 +26,66 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - in case of vulnerabilities.
 -->
 
+## [0.5.16] - 2026-12-20
+
+### Changed
+
+* Upgrade dependencies
+* Reduced memory usage
+  * Size send buffers for the entire packet up front to improve buffer pool reuse and avoid extra allocations
+  * Reduce copies in packet queues and clear references to removed packets so the GC can reclaim buffers sooner
+  * Recycle pooled packet buffers even when the TUN interface is disabled
+  * Release temporary peer state when connection attempts finish and close QUIC connections when stream setup fails
+
+### Fixed
+
+* Routing algorithm fixes
+  * When multiple links reach the same peer, routing now consistently honours the configured link priorities
+  * Nodes now update their routing coordinates when they reconnect to the same parent and receive a different port
+  * Packets and route updates that reach the correct node are now accepted even if they carry outdated routing coordinates
+  * Broken paths can now recover even when the destination's routing coordinates haven't changed
+  * Recently refreshed paths and pending lookups no longer expire prematurely when an old timer fires
+* On macOS, `InterfacePeers` now binds TCP connections to the specified interface correctly
+* On Linux, `InterfacePeers` connection attempts now fail with an error if the socket cannot bind to the specified interface
+* `getPeers` now reports peers as up only after the handshake completes
+* Adding a peer now rejects pinned public keys of the wrong length in the `?key=` URI parameter
+* Fix race condition when adding and removing peers quickly and prevent duplicate or incoming connections from interfering with configured peers
+* If a node tries to connect to itself, a manual retry now restores automatic retries for that peer
+* Cancelling a connection attempt now also cancels pending DNS lookups
+* Fix a deadlock when requesting an immediate multicast announcement and close multicast listeners on shutdown
+* The mobile bindings now return errors for malformed `AllowedPublicKeys` entries and core startup failures instead of panicking
+* Fix default configuration generation and file permissions in the Debian systemd service
+
+## [0.5.15] - 2026-10-24
+
+* Go 1.26 is now required to build Yggdrasil
+
+### Changed
+
+* Upgrade dependencies
+* Admin socket reads now have a 1MB limit and a 10 second timeout
+* `getNodeInfo` now returns the local node's information when no public key is supplied
+* WebSocket connections now have response header and TLS negotiation timeouts
+
+### Fixed
+
+* Routing algorithm fixes
+  * Improve cost calculations for direct peers of the root and peers with stale or incomplete ancestry
+  * Reject incomplete or looping ancestry during parent selection, which could result in a disjoint tree
+  * Clean up stale bloom filter bits, avoiding unnecessary lookup traffic during topology changes
+  * Correctly throttle repeated lookups
+* Low-order and identity point public keys are now rejected
+* QUIC listeners no longer block other incoming connections while waiting for a peer to open a stream, and close connections that do not open a stream within 5 seconds
+* QUIC and secure WebSocket connections now correctly send TLS SNI and honour the `?sni=` URI parameter
+* SOCKS proxy connections now honour connection cancellation and timeouts
+* The mobile bindings now apply the `GroupPassword`, `NodeInfo` and `NodeInfoPrivacy` configuration options
+* `yggdrasilctl` now correctly returns exit code 1 on fatal errors
+* Admin socket requests with `null` arguments are now handled as empty arguments
+* Invalid listener passwords and priorities are now rejected before opening a listening socket
+* Invalid private key lengths are now rejected at startup instead of causing a panic
+* The `-notifyfd` option no longer writes to or closes standard output or standard error
+* Persistent multicast read errors no longer cause excessive CPU usage or repeated warning logs
+
 ## [0.5.14] - 2026-06-19
 
 * Go 1.25 is now required to build Yggdrasil

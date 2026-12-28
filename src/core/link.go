@@ -32,17 +32,30 @@ const minimumBackoffLimit = time.Second * 5
 
 type links struct {
 	phony.Inbox
-	core  *Core
-	tcp   *linkTCP   // TCP interface support
-	tls   *linkTLS   // TLS interface support
-	unix  *linkUNIX  // UNIX interface support
-	socks *linkSOCKS // SOCKS interface support
-	quic  *linkQUIC  // QUIC interface support
-	ws    *linkWS    // WS interface support
-	wss   *linkWSS   // WSS interface support
+	core   *Core
+	notifs phony.Inbox // Run callbacks outside the links actor.
+	tcp    *linkTCP    // TCP interface support
+	tls    *linkTLS    // TLS interface support
+	unix   *linkUNIX   // UNIX interface support
+	socks  *linkSOCKS  // SOCKS interface support
+	quic   *linkQUIC   // QUIC interface support
+	ws     *linkWS     // WS interface support
+	wss    *linkWSS    // WSS interface support
 	// _links can only be modified safely from within the links actor
-	_links     map[linkInfo]*link // *link is nil if connection in progress
+	_links     map[linkInfo]*link
 	_listeners map[*Listener]context.CancelFunc
+	// _peers can only be modified safely from within the links notifs actor
+	_peers   int
+	_peersCB func(int)
+}
+
+func (l *links) _notifyPeers() {
+	if callback := l._peersCB; callback != nil {
+		count := l._peers
+		l.notifs.Act(nil, func() {
+			callback(count)
+		})
+	}
 }
 
 type linkProtocol interface {
@@ -52,8 +65,9 @@ type linkProtocol interface {
 
 // linkInfo is used as a map key
 type linkInfo struct {
-	uri   string // Peering URI in complete form
-	sintf string // Peering source interface (i.e. from InterfacePeers)
+	linkType linkType // Persistent, ephemeral or incoming
+	uri      string   // Peering URI in complete form
+	sintf    string   // Peering source interface (i.e. from InterfacePeers)
 }
 
 // link tracks the state of a connection, either persistent or non-persistent
@@ -61,7 +75,6 @@ type link struct {
 	ctx       context.Context    // Connection context
 	cancel    context.CancelFunc // Stop future redial attempts (when peer removed)
 	kick      chan struct{}      // Attempt to reconnect now, if backing off
-	linkType  linkType           // Type of link, i.e. outbound/inbound, persistent/ephemeral
 	linkProto string             // Protocol carrier of link, e.g. TCP, AWDL
 	// The remaining fields can only be modified safely from within the links actor
 	_conn    *linkConn // Connected link, if any, nil if not connected
@@ -156,6 +169,7 @@ const ErrLinkMaxBackoffInvalid = linkError("max backoff duration invalid")
 const ErrLinkSNINotSupported = linkError("SNI not supported on this link type")
 const ErrLinkNoSuitableIPs = linkError("peer has no suitable addresses")
 const ErrLinkToSelf = linkError("node cannot connect to self")
+const ErrLinkResolutionModeInvalid = linkError("invalid domain resolution mode")
 
 func (l *links) add(u *url.URL, sintf string, linkType linkType) error {
 	if _, err := l.dialerFor(u); err != nil {
@@ -167,8 +181,9 @@ func (l *links) add(u *url.URL, sintf string, linkType linkType) error {
 		// have an open peering to this peer.
 		lu := urlForLinkInfo(*u)
 		info := linkInfo{
-			uri:   lu.String(),
-			sintf: sintf,
+			linkType: linkType,
+			uri:      lu.String(),
+			sintf:    sintf,
 		}
 
 		// Collect together the link options, these are global options
@@ -178,11 +193,11 @@ func (l *links) add(u *url.URL, sintf string, linkType linkType) error {
 		}
 		for _, pubkey := range u.Query()["key"] {
 			sigPub, err := hex.DecodeString(pubkey)
-			if err != nil {
+			var sigPubKey keyArray
+			if err != nil || len(sigPub) != len(sigPubKey) {
 				retErr = ErrLinkPinnedKeyInvalid
 				return
 			}
-			var sigPubKey keyArray
 			copy(sigPubKey[:], sigPub)
 			if options.pinnedEd25519Keys == nil {
 				options.pinnedEd25519Keys = map[keyArray]struct{}{}
@@ -212,6 +227,7 @@ func (l *links) add(u *url.URL, sintf string, linkType linkType) error {
 			}
 			options.maxBackoff = d
 		}
+
 		// SNI headers must contain hostnames and not IP addresses, so we must make sure
 		// that we do not populate the SNI with an IP literal. We do this by splitting
 		// the host-port combo from the query option and then seeing if it parses to an
@@ -233,8 +249,13 @@ func (l *links) add(u *url.URL, sintf string, linkType linkType) error {
 		// the existing peer state. Try to kick the peer if possible,
 		// which will cause an immediate connection attempt if it is
 		// backing off for some reason.
-		state, ok := l._links[info]
-		if ok && state != nil {
+		state := l._links[info]
+		if p, ok := l._links[linkInfo{linkTypePersistent, info.uri, info.sintf}]; ok && p != nil {
+			// Looks like this peer is already a configured peer, so
+			// try to kick it rather than adding it again.
+			state = p
+		}
+		if state != nil {
 			select {
 			case state.kick <- struct{}{}:
 			default:
@@ -247,7 +268,6 @@ func (l *links) add(u *url.URL, sintf string, linkType linkType) error {
 		// in progress (if any), any error details and a context that
 		// lets the link be cancelled later.
 		state = &link{
-			linkType:  linkType,
 			linkProto: strings.ToUpper(u.Scheme),
 			kick:      make(chan struct{}),
 		}
@@ -275,14 +295,14 @@ func (l *links) add(u *url.URL, sintf string, linkType linkType) error {
 			if backoff < 0 {
 				timeout = make(chan time.Time)
 			} else {
-				duration := time.Second << backoff
-				if duration > options.maxBackoff {
-					duration = options.maxBackoff
-				}
+				duration := min(time.Second<<backoff, options.maxBackoff)
 				timeout = time.After(duration)
 			}
 			select {
 			case <-state.kick:
+				if backoff < 0 {
+					backoff = 0
+				}
 				return true
 			case <-state.ctx.Done():
 				return false
@@ -309,6 +329,7 @@ func (l *links) add(u *url.URL, sintf string, linkType linkType) error {
 					delete(l._links, info)
 				}
 			})
+			defer state.cancel()
 
 			// This loop will run each and every time we want to attempt
 			// a connection to this peer.
@@ -361,17 +382,18 @@ func (l *links) add(u *url.URL, sintf string, linkType linkType) error {
 
 				// Update the link state with our newly wrapped connection.
 				// Clear the error state.
-				var doRet bool
+				var matches bool
 				phony.Block(l, func() {
-					if state._conn != nil {
-						// If a peering has come up in this time, abort this one.
-						doRet = true
+					if l._links[info] != state || state.ctx.Err() != nil {
+						return
 					}
 					state._conn = lc
 					state._err = nil
 					state._errtime = time.Now()
+					matches = true
 				})
-				if doRet {
+				if !matches {
+					_ = lc.Close()
 					return
 				}
 
@@ -416,15 +438,16 @@ func (l *links) add(u *url.URL, sintf string, linkType linkType) error {
 	return retErr
 }
 
-func (l *links) remove(u *url.URL, sintf string, _ linkType) error {
+func (l *links) remove(u *url.URL, sintf string, linkType linkType) error {
 	var retErr error
 	phony.Block(l, func() {
 		// Generate the link info and see whether we think we already
 		// have an open peering to this peer.
 		lu := urlForLinkInfo(*u)
 		info := linkInfo{
-			uri:   lu.String(),
-			sintf: sintf,
+			linkType: linkType,
+			uri:      lu.String(),
+			sintf:    sintf,
 		}
 
 		// If this peer is already configured then we will close the
@@ -432,6 +455,7 @@ func (l *links) remove(u *url.URL, sintf string, _ linkType) error {
 		state, ok := l._links[info]
 		if ok && state != nil {
 			state.cancel()
+			delete(l._links, info)
 			if conn := state._conn; conn != nil {
 				retErr = conn.Close()
 			}
@@ -444,7 +468,6 @@ func (l *links) remove(u *url.URL, sintf string, _ linkType) error {
 }
 
 func (l *links) listen(u *url.URL, sintf string, local bool) (*Listener, error) {
-	ctx, ctxcancel := context.WithCancel(l.core.ctx)
 	var protocol linkProtocol
 	switch strings.ToLower(u.Scheme) {
 	case "tcp":
@@ -460,9 +483,23 @@ func (l *links) listen(u *url.URL, sintf string, local bool) (*Listener, error) 
 	case "wss":
 		protocol = l.wss
 	default:
-		ctxcancel()
 		return nil, ErrLinkUnrecognisedSchema
 	}
+	var options linkOptions
+	if p := u.Query().Get("priority"); p != "" {
+		pi, err := strconv.ParseUint(p, 10, 8)
+		if err != nil {
+			return nil, ErrLinkPriorityInvalid
+		}
+		options.priority = uint8(pi)
+	}
+	if p := u.Query().Get("password"); p != "" {
+		if len(p) > blake2b.Size {
+			return nil, ErrLinkPasswordInvalid
+		}
+		options.password = []byte(p)
+	}
+	ctx, ctxcancel := context.WithCancel(l.core.ctx)
 	listener, err := protocol.listen(ctx, u, sintf)
 	if err != nil {
 		ctxcancel()
@@ -479,21 +516,6 @@ func (l *links) listen(u *url.URL, sintf string, local bool) (*Listener, error) 
 		listener: listener,
 		ctx:      ctx,
 		Cancel:   cancel,
-	}
-
-	var options linkOptions
-	if p := u.Query().Get("priority"); p != "" {
-		pi, err := strconv.ParseUint(p, 10, 8)
-		if err != nil {
-			return nil, ErrLinkPriorityInvalid
-		}
-		options.priority = uint8(pi)
-	}
-	if p := u.Query().Get("password"); p != "" {
-		if len(p) > blake2b.Size {
-			return nil, ErrLinkPasswordInvalid
-		}
-		options.password = []byte(p)
 	}
 
 	phony.Block(l, func() {
@@ -522,29 +544,21 @@ func (l *links) listen(u *url.URL, sintf string, local bool) (*Listener, error) 
 				pu.Host = conn.RemoteAddr().String()
 				lu := urlForLinkInfo(pu)
 				info := linkInfo{
-					uri:   lu.String(),
-					sintf: sintf,
+					linkType: linkTypeIncoming,
+					uri:      lu.String(),
+					sintf:    sintf,
 				}
 
-				// If there's an existing link state for this link, get it.
-				// If this node is already connected to us, just drop the
-				// connection. This prevents duplicate peerings.
+				// Drop duplicate incoming connections to this endpoint.
 				var lc *linkConn
 				var state *link
 				phony.Block(l, func() {
-					var ok bool
-					state, ok = l._links[info]
-					if !ok || state == nil {
-						state = &link{
-							linkType:  linkTypeIncoming,
-							linkProto: strings.ToUpper(u.Scheme),
-							kick:      make(chan struct{}),
-						}
-					}
-					if state._conn != nil {
-						// If a connection has come up in this time, abort
-						// this one.
+					if l._links[info] != nil {
 						return
+					}
+					state = &link{
+						linkProto: strings.ToUpper(u.Scheme),
+						kick:      make(chan struct{}),
 					}
 
 					// The linkConn wrapper allows us to track the number of
@@ -564,14 +578,14 @@ func (l *links) listen(u *url.URL, sintf string, local bool) (*Listener, error) 
 					// Store the state of the link so that it can be queried later.
 					l._links[info] = state
 				})
+				if lc == nil {
+					return
+				}
 				defer phony.Block(l, func() {
 					if l._links[info] == state {
 						delete(l._links, info)
 					}
 				})
-				if lc == nil {
-					return
-				}
 
 				// Give the connection to the handler. The handler will block
 				// for the lifetime of the connection.
@@ -695,15 +709,21 @@ func (l *links) handler(linkType linkType, options linkOptions, conn net.Conn, s
 	remoteAddr := net.IP(address.AddrForKey(meta.publicKey)[:]).String()
 	remoteStr := fmt.Sprintf("%s@%s", remoteAddr, conn.RemoteAddr())
 	localStr := conn.LocalAddr()
-	priority := options.priority
-	if meta.priority > priority {
-		priority = meta.priority
-	}
+	priority := max(meta.priority, options.priority)
 	l.core.log.Infof("Connected %s: %s, source %s",
 		dir, remoteStr, localStr)
 	if success != nil {
 		success()
 	}
+
+	l.Act(nil, func() {
+		l._peers++
+		l._notifyPeers()
+	})
+	defer l.Act(nil, func() {
+		l._peers--
+		l._notifyPeers()
+	})
 
 	err = l.core.HandleConn(meta.publicKey, conn, priority)
 	switch err {
@@ -717,7 +737,22 @@ func (l *links) handler(linkType linkType, options linkOptions, conn net.Conn, s
 	return err
 }
 
-func (l *links) findSuitableIP(url *url.URL, fn func(hostname string, ip net.IP, port int) (net.Conn, error)) (net.Conn, error) {
+// Determine (if explicitly requested) what domain record type
+// should be preferred when resolving the peer's domain.
+func getNetworkForResolver(u *url.URL) (string, error) {
+	switch strings.ToLower(u.Query().Get("resolve")) {
+	case "":
+		return "ip", nil
+	case "a":
+		return "ip4", nil
+	case "aaaa":
+		return "ip6", nil
+	default:
+		return "", ErrLinkResolutionModeInvalid
+	}
+}
+
+func (l *links) findSuitableIP(ctx context.Context, url *url.URL, fn func(hostname string, ip net.IP, port int) (net.Conn, error)) (net.Conn, error) {
 	host, p, err := net.SplitHostPort(url.Host)
 	if err != nil {
 		return nil, err
@@ -726,7 +761,12 @@ func (l *links) findSuitableIP(url *url.URL, fn func(hostname string, ip net.IP,
 	if err != nil {
 		return nil, err
 	}
-	resp, err := net.LookupIP(host)
+	network, err := getNetworkForResolver(url)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := net.DefaultResolver.LookupIP(ctx, network, host)
 	if err != nil {
 		return nil, err
 	}

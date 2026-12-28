@@ -15,12 +15,12 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v6.1.0
+      - uses: actions/setup-go@v6.5.0
         with:
           go-version-file: "go.mod"
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v9.3.0
 
   codeql:
     name: Analyse
@@ -32,7 +32,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v6.1.0
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v2
@@ -46,20 +46,22 @@ jobs:
         uses: github/codeql-action/analyze@v2
 
   build-linux:
+    env:
+      CGO_ENABLED: "0"
     strategy:
       fail-fast: false
       matrix:
-        goversion: ["1.25", "1.26"]
+        goversion: ["1.26", "1.27"]
 
     name: Build & Test (Linux, Go ${{ matrix.goversion }})
     needs: [lint]
 
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v6.5.0
         with:
           go-version: ${{ matrix.goversion }}
 
@@ -70,20 +72,22 @@ jobs:
         run: go test -v ./...
 
   build-windows:
+    env:
+      CGO_ENABLED: "0"
     strategy:
       fail-fast: false
       matrix:
-        goversion: ["1.25", "1.26"]
+        goversion: ["1.26", "1.27"]
 
     name: Build & Test (Windows, Go ${{ matrix.goversion }})
     needs: [lint]
 
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v6.5.0
         with:
           go-version: ${{ matrix.goversion }}
 
@@ -97,17 +101,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        goversion: ["1.25", "1.26"]
+        goversion: ["1.26", "1.27"]
 
     name: Build & Test (macOS, Go ${{ matrix.goversion }})
     needs: [lint]
 
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v6.5.0
         with:
           go-version: ${{ matrix.goversion }}
 
@@ -117,11 +121,13 @@ jobs:
       - name: Unit tests
         run: go test -v ./...
 
-  build-freebsd:
+  build-bsd:
+    env:
+      CGO_ENABLED: "0"
     strategy:
       fail-fast: false
       matrix:
-        goversion: ["1.25", "1.26"]
+        goversion: ["1.26", "1.27"]
         goos:
           - freebsd
           - openbsd
@@ -131,10 +137,10 @@ jobs:
 
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v6.5.0
         with:
           go-version: ${{ matrix.goversion }}
 
@@ -145,7 +151,7 @@ jobs:
 
   tests-ok:
     name: All tests passed
-    needs: [lint, codeql, build-linux, build-windows, build-macos]
+    needs: [lint, codeql, build-linux, build-windows, build-macos, build-bsd]
     runs-on: ubuntu-latest
     if: ${{ !cancelled() }}
     steps:
