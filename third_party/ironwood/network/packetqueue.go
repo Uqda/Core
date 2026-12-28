@@ -84,6 +84,18 @@ func (q *packetQueue) drop() bool {
 	return true
 }
 
+// trim drops packets until the queue is within its limits: always at least the
+// maximum message size, and up to the burst size while packets are not waiting
+// for too long.
+func (q *packetQueue) trim(c *config) {
+	for q.size > c.peerMaxMessageSize {
+		if oldest, ok := q.peek(); ok && q.size <= c.queueBurstSize && time.Since(oldest.time) < c.queueMaxDelay {
+			return
+		}
+		q.drop()
+	}
+}
+
 // push adds a packet with the provided size to a queue for the provided source and destination keys
 // a new queue will be created if needed
 func (q *packetQueue) push(packet pqPacket) {

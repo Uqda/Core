@@ -442,9 +442,7 @@ func (p *peer) _push(packet pqPacket) {
 	// Add the packet to the queue
 	p.queue.push(packet)
 	// Drop any excess
-	for p.queue.size > p.peers.core.config.peerMaxMessageSize {
-		p.queue.drop()
-	}
+	p.queue.trim(&p.peers.core.config)
 }
 
 func (p *peer) pop() {

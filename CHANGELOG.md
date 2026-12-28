@@ -11,6 +11,12 @@
   been taken over on the network. Use the node's public key instead; it covers
   the same subnet. The documentation no longer calls these addresses proof of
   identity.
+- Restarting a node no longer interrupts its traffic a second time. It used to
+  rejoin the network and then drop out again for about 0.85 seconds.
+- Bursts of large packets are no longer dropped on fast links. Queues held only
+  two full-size packets; they now hold a burst of up to 4 MiB as long as packets
+  wait less than 25 ms, so slow links stay responsive.
+- Less work per packet: idle timers are reused instead of recreated.
 - `uqda licenses` prints the full license texts of Uqda and everything it
   contains. They are now part of every download, including the Linux archive,
   the macOS package and the mobile SDKs, which did not have them before.

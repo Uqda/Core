@@ -105,6 +105,9 @@ func New(cert *tls.Certificate, logger Logger, opts ...SetupOption) (*Core, erro
 		iwn.WithBloomTransform(keyXform),
 		iwn.WithPeerMaxMessageSize(65535*2),
 		iwn.WithPathNotify(c.doPathNotify),
+		// With 64 KiB packets the default queue holds two, so an ordinary TCP
+		// burst was dropped even on a fast link.
+		iwn.WithQueueBurst(queueBurstSize, queueMaxDelay),
 		// After a path breaks, look the destination up again quickly. The
 		// 1s default left traffic stalled for about 2.7s after a relay went
 		// away (measured by TestFailoverAroundLostRelay); lookups are still
@@ -151,6 +154,13 @@ func New(cert *tls.Certificate, logger Logger, opts ...SetupOption) (*Core, erro
 // destination. A lookup is sent only while traffic to that destination
 // meets a broken or unknown path.
 const pathRetryThrottle = 250 * time.Millisecond
+
+// A queue may hold a burst of queueBurstSize bytes as long as packets wait less
+// than queueMaxDelay, which keeps slow links responsive.
+const (
+	queueBurstSize = 4 << 20
+	queueMaxDelay  = 25 * time.Millisecond
+)
 
 // RetryPeersNow interrupts configured-peer backoff timers.
 func (c *Core) RetryPeersNow() {
