@@ -380,7 +380,7 @@ func (info *sessionInfo) doRecv(from phony.Actor, msg []byte) {
 			sharedKey = &info.nextSendShared
 			onSuccess = func(innerKey boxPub) {
 				info.nextSendNonce = nonce
-				if info.rotated.IsZero() || time.Since(info.rotated) > time.Minute {
+				if (info.rotated.IsZero() || time.Since(info.rotated) > time.Minute) && innerKey.usable() {
 					// Rotate their keys
 					info.current = info.next
 					info.next = innerKey
@@ -406,7 +406,7 @@ func (info *sessionInfo) doRecv(from phony.Actor, msg []byte) {
 			sharedKey = &info.nextRecvShared
 			onSuccess = func(innerKey boxPub) {
 				info.nextRecvNonce = nonce
-				if info.rotated.IsZero() || time.Since(info.rotated) > time.Minute {
+				if (info.rotated.IsZero() || time.Since(info.rotated) > time.Minute) && innerKey.usable() {
 					// Rotate their keys
 					info.current = info.next
 					info.next = innerKey
@@ -506,7 +506,9 @@ func (init *sessionInit) encrypt(from *edPriv, to *edPub, auth groupAuth) ([]byt
 	payload = append(payload, sigBytes[boxPubSize:]...)
 	// Encrypt
 	var shared boxShared
-	getShared(&shared, toBox, &fromPriv)
+	if !getShared(&shared, toBox, &fromPriv) {
+		return nil, types.ErrBadKey
+	}
 	bs := boxSeal(nil, payload, 0, &shared)
 	// Assemble final message
 	data := make([]byte, 1, sessionInitSize)
@@ -528,7 +530,9 @@ func (init *sessionInit) decrypt(priv *boxPriv, from *edPub, data []byte, auth g
 	offset = bytesPop(fromBox[:], data, offset)
 	bs := data[offset:]
 	var shared boxShared
-	getShared(&shared, &fromBox, priv)
+	if !getShared(&shared, &fromBox, priv) {
+		return false
+	}
 	var payload []byte
 	var ok bool
 	if payload, ok = boxOpen(nil, bs, 0, &shared); !ok {
@@ -547,7 +551,7 @@ func (init *sessionInit) decrypt(priv *boxPriv, from *edPub, data []byte, auth g
 	var sigBytes []byte
 	sigBytes = append(sigBytes, fromBox[:]...)
 	sigBytes = append(sigBytes, tmp...)
-	return edCheck(sigBytes, &sig, from, auth.preimage())
+	return edCheck(sigBytes, &sig, from, auth.preimage()) && init.current.usable() && init.next.usable()
 }
 
 /**************

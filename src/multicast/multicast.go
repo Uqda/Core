@@ -35,7 +35,7 @@ type Multicast struct {
 	_timer      *time.Timer
 	config      struct {
 		_groupAddr  GroupAddress
-		_interfaces map[MulticastInterface]struct{}
+		_interfaces []MulticastInterface
 	}
 }
 
@@ -65,7 +65,6 @@ func New(core *core.Core, log core.Logger, opts ...SetupOption) (*Multicast, err
 		_listeners:  make(map[string]*listenerInfo),
 		_interfaces: make(map[string]*interfaceInfo),
 	}
-	m.config._interfaces = map[MulticastInterface]struct{}{}
 	m.config._groupAddr = GroupAddress("[ff02::114]:9001")
 	for _, opt := range opts {
 		m._applyOption(opt)
@@ -82,7 +81,7 @@ func (m *Multicast) _start() error {
 		return fmt.Errorf("multicast module is already started")
 	}
 	var anyEnabled bool
-	for intf := range m.config._interfaces {
+	for _, intf := range m.config._interfaces {
 		anyEnabled = anyEnabled || intf.Beacon || intf.Listen
 	}
 	if !anyEnabled {
@@ -137,6 +136,10 @@ func (m *Multicast) _stop() error {
 		return nil
 	}
 	m.log.Infoln("Stopping multicast module")
+	for name, info := range m._listeners {
+		info.listener.Cancel()
+		delete(m._listeners, name)
+	}
 	if m.sock != nil {
 		return m.sock.Close()
 	}
@@ -201,14 +204,12 @@ func (m *Multicast) _getAllowedInterfaces() map[string]*interfaceInfo {
 		case iface.Flags&net.FlagPointToPoint != 0:
 			continue // Ignore point-to-point interfaces
 		}
-		for ifcfg := range m.config._interfaces {
-			// Compile each regular expression
-			// Does the interface match the regular expression? Store it if so
-			if !ifcfg.Beacon && !ifcfg.Listen {
-				continue
-			}
+		for _, ifcfg := range m.config._interfaces {
 			if !ifcfg.Regex.MatchString(iface.Name) {
 				continue
+			}
+			if !ifcfg.Beacon && !ifcfg.Listen {
+				break
 			}
 			hasher, err := blake2b.New512([]byte(ifcfg.Password))
 			if err != nil {
@@ -238,7 +239,7 @@ func (m *Multicast) _getAllowedInterfaces() map[string]*interfaceInfo {
 func (m *Multicast) AnnounceNow() {
 	phony.Block(m, func() {
 		if m._timer != nil && !m._timer.Stop() {
-			<-m._timer.C
+			return
 		}
 		m.Act(nil, m._announce)
 	})
@@ -383,6 +384,7 @@ func (m *Multicast) listen() {
 	}
 	bs := make([]byte, 2048)
 	hb := make([]byte, 0, blake2b.Size) // Reused to reduce hash allocations
+	var backoff time.Duration
 	for {
 		if !m.running.Load() {
 			return
@@ -392,9 +394,21 @@ func (m *Multicast) listen() {
 			if !m.IsStarted() {
 				return
 			}
-			m.log.Warnln("Multicast listener read error:", err)
+			// TODO: I'm not fully sure whether we could do something
+			// better than backing off here, spinning a CPU core with a
+			// hot loop is obviously bad, but it's not clear that there
+			// isn't a better way to handle these errors yet. Could be
+			// read errors from a previous operation, or could be some
+			// other condition.
+			if backoff == 0 {
+				m.log.Warnln("Multicast listener read error:", err)
+				backoff = 10 * time.Millisecond
+			}
+			time.Sleep(backoff)
+			backoff = min(backoff*2, time.Second)
 			continue
 		}
+		backoff = 0
 		if rcm != nil {
 			// Windows cannot provide this control-message metadata. When it is
 			// available, reject packets not addressed to the configured group.

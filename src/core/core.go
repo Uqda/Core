@@ -134,11 +134,14 @@ func New(cert *tls.Certificate, logger Logger, opts ...SetupOption) (*Core, erro
 	for listenaddr := range c.config._listeners {
 		u, err := url.Parse(string(listenaddr))
 		if err != nil {
-			c.log.Errorf("Invalid listener URI %q specified, ignoring\n", listenaddr)
+			// The URI, and an error about it, may contain a link password.
+			c.log.Errorln("Ignoring a Listen entry that is not a valid URI; check it with -checkconf")
 			continue
 		}
 		if _, err = c.links.listen(u, "", false); err != nil {
-			c.log.Errorf("Failed to start listener %q: %s\n", listenaddr, err)
+			// Network errors name the address. Never log the URI itself: it may
+			// contain a link password.
+			c.log.Errorln("Failed to start a listener:", err)
 		}
 	}
 	return c, nil
@@ -181,10 +184,7 @@ func (c *Core) _close() error {
 // MTU returns the maximum session payload size.
 func (c *Core) MTU() uint64 {
 	const sessionTypeOverhead = 1
-	MTU := c.PacketConn.MTU() - sessionTypeOverhead
-	if MTU > 65535 {
-		MTU = 65535
-	}
+	MTU := min(c.PacketConn.MTU()-sessionTypeOverhead, 65535)
 	return MTU
 }
 
@@ -214,11 +214,7 @@ func (c *Core) ReadFrom(p []byte) (n int, from net.Addr, err error) {
 		}
 		bs = bs[1:n]
 		copy(p, bs)
-		if len(p) < len(bs) {
-			n = len(p)
-		} else {
-			n = len(bs)
-		}
+		n = min(len(p), len(bs))
 		return
 	}
 }
@@ -253,15 +249,15 @@ func (c *Core) SetPathNotify(notify func(ed25519.PublicKey)) {
 
 // Logger is the logging surface used by Core and its modules.
 type Logger interface {
-	Printf(string, ...interface{})
-	Println(...interface{})
-	Infof(string, ...interface{})
-	Infoln(...interface{})
-	Warnf(string, ...interface{})
-	Warnln(...interface{})
-	Errorf(string, ...interface{})
-	Errorln(...interface{})
-	Debugf(string, ...interface{})
-	Debugln(...interface{})
-	Traceln(...interface{})
+	Printf(string, ...any)
+	Println(...any)
+	Infof(string, ...any)
+	Infoln(...any)
+	Warnf(string, ...any)
+	Warnln(...any)
+	Errorf(string, ...any)
+	Errorln(...any)
+	Debugf(string, ...any)
+	Debugln(...any)
+	Traceln(...any)
 }

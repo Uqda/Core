@@ -25,7 +25,9 @@ allowed set (MIT, BSD-2-Clause, BSD-3-Clause, ISC, Apache-2.0, MPL-2.0, Zlib).
 | `github.com/clipperhouse/displaywidth` | v0.10.0 | MIT | |
 | `github.com/clipperhouse/uax29/v2` | v2.7.0 | MIT | |
 | `github.com/coder/websocket` | v1.8.15 | ISC | |
+| `filippo.io/edwards25519` | v1.2.0 | BSD-3-Clause | Public key validation |
 | `github.com/fatih/color` | v1.19.0 | MIT | |
+| `github.com/goccy/go-json` | v0.10.5 | MIT | |
 | `github.com/gologme/log` | v1.3.0 | BSD-3-Clause | |
 | `github.com/hashicorp/go-syslog` | v1.0.1 | MIT | |
 | `github.com/hjson/hjson-go/v4` | v4.7.1 | MIT | |

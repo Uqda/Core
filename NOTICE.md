@@ -7,7 +7,9 @@ No upstream endorsement or affiliation is implied.
 ## Origin of this fork
 
 On 2026-09-19 the `develop` branch of `github.com/yggdrasil-network/yggdrasil-go`
-was imported unchanged as commit `27dd82b` ("Baseline import"). Every later
+(upstream commit `f952448`) was imported unchanged as commit `27dd82b`
+("Baseline import"). On 2026-12-28 upstream was merged up to commit `0733279`
+(after Yggdrasil 0.5.16); that snapshot is a parent of the merge. Every later
 change is in the Git history of this repository, so the exact difference to
 upstream can be reproduced with `git diff 27dd82b`.
 

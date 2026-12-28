@@ -36,11 +36,12 @@ type wsServer struct {
 }
 
 func (l *linkWSListener) Accept() (net.Conn, error) {
-	qs := <-l.ch
-	if qs == nil {
-		return nil, context.Canceled
+	select {
+	case conn := <-l.ch:
+		return conn, nil
+	case <-l.ctx.Done():
+		return nil, net.ErrClosed
 	}
-	return qs, nil
 }
 
 func (l *linkWSListener) Addr() net.Addr {
@@ -71,8 +72,11 @@ func (s *wsServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.ch <- &linkWSConn{
-		Conn: websocket.NetConn(s.ctx, c, websocket.MessageBinary),
+	conn := &linkWSConn{Conn: websocket.NetConn(s.ctx, c, websocket.MessageBinary)}
+	select {
+	case s.ch <- conn:
+	case <-s.ctx.Done():
+		_ = c.CloseNow()
 	}
 }
 
@@ -106,7 +110,7 @@ func wsAcceptOptions(url *url.URL) *websocket.AcceptOptions {
 }
 
 func (l *linkWS) dial(ctx context.Context, url *url.URL, info linkInfo, options linkOptions) (net.Conn, error) {
-	return l.findSuitableIP(url, func(hostname string, ip net.IP, port int) (net.Conn, error) {
+	return l.findSuitableIP(ctx, url, func(hostname string, ip net.IP, port int) (net.Conn, error) {
 		u := *url
 		u.Host = net.JoinHostPort(ip.String(), fmt.Sprintf("%d", port))
 		addr := &net.TCPAddr{
@@ -117,12 +121,16 @@ func (l *linkWS) dial(ctx context.Context, url *url.URL, info linkInfo, options 
 		if err != nil {
 			return nil, err
 		}
+		transport := &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			DialContext:           dialer.DialContext,
+			DisableKeepAlives:     true,
+			ResponseHeaderTimeout: 5 * time.Second,
+		}
+		defer transport.CloseIdleConnections()
 		wsconn, _, err := websocket.Dial(ctx, u.String(), &websocket.DialOptions{
 			HTTPClient: &http.Client{
-				Transport: &http.Transport{
-					Proxy:       http.ProxyFromEnvironment,
-					DialContext: dialer.DialContext,
-				},
+				Transport: transport,
 			},
 			Subprotocols: []string{"ygg-ws"},
 			Host:         hostname,

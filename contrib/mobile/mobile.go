@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"runtime/debug"
 
 	"github.com/gologme/log"
 
@@ -40,7 +41,7 @@ func (m *Uqda) StartAutoconfigure() error {
 
 // StartJSON starts a node with the supplied JSON configuration.
 func (m *Uqda) StartJSON(configjson []byte) error {
-	setMemLimitIfPossible()
+	debug.SetMemoryLimit(1024 * 1024 * 40)
 
 	logger := log.New(m.log, "", 0)
 	logger.EnableLevel("error")
@@ -76,6 +77,8 @@ func (m *Uqda) StartJSON(configjson []byte) error {
 			Mask: net.CIDRMask(7, 128),
 		}
 		options := []core.SetupOption{
+			core.NodeInfo(m.config.NodeInfo),
+			core.NodeInfoPrivacy(m.config.NodeInfoPrivacy),
 			core.PeerFilter(func(ip net.IP) bool {
 				return !iprange.Contains(ip)
 			}),
@@ -88,6 +91,9 @@ func (m *Uqda) StartJSON(configjson []byte) error {
 		}
 		for _, peer := range m.config.Peers {
 			options = append(options, core.Peer{URI: peer})
+		}
+		if m.config.GroupPassword != "" {
+			options = append(options, core.GroupPassword(m.config.GroupPassword))
 		}
 		for intf, peers := range m.config.InterfacePeers {
 			for _, peer := range peers {
@@ -186,8 +192,41 @@ func (m *Uqda) RecvBuffer(buf []byte) (int, error) {
 	return m.iprwc.Read(buf)
 }
 
+// TakeOverTUN hands an open TUN file descriptor to the node.
+func (m *Uqda) TakeOverTUN(fd int32) error {
+	if m.iprwc == nil {
+		return fmt.Errorf("Uqda is not started")
+	}
+	options := []tun.SetupOption{
+		tun.FileDescriptor(fd),
+		tun.InterfaceMTU(m.iprwc.MTU()),
+	}
+	var err error
+	m.tun, err = tun.New(m.iprwc, m.logger, options...)
+	return err
+}
+
+// PeersCallback receives the number of established peer connections.
+type PeersCallback interface {
+	OnPeersChanged(count int)
+}
+
+// SetPeersCallback reports the current count and later changes. Register it
+// after startup; nil unregisters it.
+func (m *Uqda) SetPeersCallback(cb PeersCallback) {
+	if m.core == nil {
+		return
+	}
+	if cb == nil {
+		m.core.SetPeersCallback(nil)
+		return
+	}
+	m.core.SetPeersCallback(cb.OnPeersChanged)
+}
+
 // Stop shuts down the mobile Uqda instance.
 func (m *Uqda) Stop() error {
+	m.SetPeersCallback(nil)
 	logger := log.New(m.log, "", 0)
 	logger.EnableLevel("info")
 	logger.Infof("Stopping the mobile Uqda instance %s", "")

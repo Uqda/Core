@@ -56,7 +56,8 @@ then
     echo "wintun package didn't match expected checksum"
     exit 1
   fi
-  unzip wintun.zip
+  # Windows' own tar reads zip files; unzip is not always installed.
+  "$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe" -xf wintun.zip
 fi
 if [ $PKGARCH = "x64" ]; then
   PKGWINTUNDLL=wintun/bin/amd64/wintun.dll

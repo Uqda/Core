@@ -57,7 +57,7 @@ type Peer struct {
 }
 
 // NodeInfo contains metadata shared with remote nodes.
-type NodeInfo map[string]interface{}
+type NodeInfo map[string]any
 
 // NodeInfoPrivacy controls whether default node metadata is shared.
 type NodeInfoPrivacy bool

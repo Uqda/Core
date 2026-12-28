@@ -22,7 +22,7 @@ func (l *links) newLinkSOCKS() *linkSOCKS {
 	return lt
 }
 
-func (l *linkSOCKS) dial(_ context.Context, url *url.URL, info linkInfo, options linkOptions) (net.Conn, error) {
+func (l *linkSOCKS) dial(ctx context.Context, url *url.URL, info linkInfo, options linkOptions) (net.Conn, error) {
 	var proxyAuth *proxy.Auth
 	if url.User != nil && url.User.Username() != "" {
 		proxyAuth = &proxy.Auth{
@@ -31,7 +31,7 @@ func (l *linkSOCKS) dial(_ context.Context, url *url.URL, info linkInfo, options
 		proxyAuth.Password, _ = url.User.Password()
 	}
 	tlsconfig := l.tls.config.Clone()
-	return l.findSuitableIP(url, func(hostname string, ip net.IP, port int) (net.Conn, error) {
+	return l.findSuitableIP(ctx, url, func(hostname string, ip net.IP, port int) (net.Conn, error) {
 		hostport := net.JoinHostPort(ip.String(), fmt.Sprintf("%d", port))
 		dialer, err := l.tcp.dialerFor(&net.TCPAddr{
 			IP:   ip,
@@ -40,12 +40,17 @@ func (l *linkSOCKS) dial(_ context.Context, url *url.URL, info linkInfo, options
 		if err != nil {
 			return nil, err
 		}
-		proxy, err := proxy.SOCKS5("tcp", hostport, proxyAuth, dialer)
+		pd, err := proxy.SOCKS5("tcp", hostport, proxyAuth, dialer)
 		if err != nil {
 			return nil, err
 		}
 		pathtokens := strings.Split(strings.Trim(url.Path, "/"), "/")
-		conn, err := proxy.Dial("tcp", pathtokens[0])
+		var conn net.Conn
+		if cpd, ok := pd.(proxy.ContextDialer); ok {
+			conn, err = cpd.DialContext(ctx, "tcp", pathtokens[0])
+		} else {
+			conn, err = pd.Dial("tcp", pathtokens[0])
+		}
 		if err != nil {
 			return nil, err
 		}

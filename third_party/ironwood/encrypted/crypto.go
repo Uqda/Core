@@ -7,9 +7,12 @@ import (
 	"encoding/binary"
 
 	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/curve25519"
 	"golang.org/x/crypto/nacl/box"
+	"golang.org/x/crypto/salsa20/salsa"
 
 	"github.com/Arceliar/ironwood/encrypted/internal/e2c"
+	"github.com/Arceliar/ironwood/types"
 )
 
 /********
@@ -55,6 +58,11 @@ func edSign(msg []byte, priv *edPriv, preimage []byte) *edSig {
 }
 
 func edCheck(msg []byte, sig *edSig, pub *edPub, preimage []byte) bool {
+	// edCheck is only called when decrypting session inits, so no real
+	// performance penalty from doing this each time.
+	if !types.IsPublicKeyValid(*pub) {
+		return false
+	}
 	if len(preimage) > 0 {
 		return ed25519.Verify(pub[:], append(preimage, msg...), sig[:])
 	} else {
@@ -113,8 +121,30 @@ func newBoxKeys() (pub boxPub, priv boxPriv) {
 	return
 }
 
-func getShared(out *boxShared, pub *boxPub, priv *boxPriv) {
-	box.Precompute((*[32]byte)(out), (*[32]byte)(pub), (*[32]byte)(priv))
+// getShared computes the shared key with a peer's public key. It reports false
+// when the key is unusable (a low-order point gives a predictable secret), so
+// callers can drop the message that carried it.
+func getShared(out *boxShared, pub *boxPub, priv *boxPriv) bool {
+	secret, err := curve25519.X25519(priv[:], pub[:])
+	if err != nil {
+		*out = boxShared{}
+		return false
+	}
+	var point [32]byte
+	copy(point[:], secret)
+	clear(secret)
+	// The same derivation as box.Precompute: HSalsa20 with a zero nonce.
+	salsa.HSalsa20((*[32]byte)(out), new([16]byte), &point, &salsa.Sigma)
+	clear(point[:])
+	return true
+}
+
+// usable reports whether pub can take part in a key agreement. Session keys
+// are checked when they arrive, so getShared cannot fail for them later.
+func (pub *boxPub) usable() bool {
+	var shared boxShared
+	priv := boxPriv{1}
+	return getShared(&shared, pub, &priv)
 }
 
 func boxOpen(out, boxed []byte, nonce uint64, shared *boxShared) ([]byte, bool) {
