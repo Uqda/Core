@@ -11,6 +11,7 @@ No independent external security audit is claimed.
 | Established peers (Ironwood) | Peer liveness deadlines and keepalives | Liveness does not prevent low-throughput connection hoarding |
 | Local discovery (`src/multicast/advertisement.go`) | Header and hash bounds checks | A valid advertisement is not evidence of a trusted operator |
 | Decrypted IPv6 (`src/ipv6rwc`, `src/firewall`) | Address/header processing before delivery to TUN; stateful inbound firewall (default deny on new configurations) with rules by authenticated key, address or /64, protocol and port; fuzzed parser | Allowed services remain attack surfaces; existing configurations keep the firewall off until enabled. See [firewall](firewall.md) |
+| Address identity (`src/address`) | Node addresses (`200::/8`) carry at least 112 bits of the key; firewall warnings for `/64` rules | Routed subnets (`300::/8`) carry 48 bits. Finding a second key for one takes about 2^49 attempts, far fewer if any of many subnets will do, so they are not proof of identity |
 | Admin API (`src/admin`) | Local defaults, Unix socket permissions, warning on non-loopback TCP; at most 64 concurrent connections, 1 MiB per request and a five-minute idle timeout | No authentication; local TCP is accessible to other local users |
 | Identity (`src/config`) | Unix permission warnings; Ansible vault files use 0600 | Warnings do not repair permissions; Windows ACLs require operator review |
 | Dependencies | Pinned module versions and vulnerability scanning | Scan results age and do not establish absence of vulnerabilities |

@@ -21,7 +21,7 @@ cp contrib/packaging/install-config.sh "$STAGE/usr/lib/uqda/install-config"
 cp contrib/systemd/uqda.service.debian "$STAGE/lib/systemd/system/uqda.service"
 # License, attribution and third-party notices travel with the binaries.
 cp LICENSE "$STAGE/usr/share/doc/uqda/copyright"
-cp NOTICE.md THIRD_PARTY_LICENSES.md PRIVACY.md "$STAGE/usr/share/doc/uqda/"
+cp LICENSE.GPL-3.0 NOTICE.md THIRD_PARTY_LICENSES.md THIRD_PARTY_LICENSES.txt PRIVACY.md "$STAGE/usr/share/doc/uqda/"
 chmod 644 "$STAGE"/usr/share/doc/uqda/*
 chmod 755 "$STAGE/usr/bin/uqda" "$STAGE/usr/bin/uqdactl" "$STAGE/usr/lib/uqda/install-config"
 cat > "$STAGE/DEBIAN/control" <<EOF

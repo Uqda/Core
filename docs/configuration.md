@@ -37,6 +37,9 @@ and later, also stops sharing your platform, architecture and Uqda version.
 Older configurations keep their setting; set it to `true` yourself if you prefer.
 See [privacy](../PRIVACY.md).
 
+Peer addresses given as a host name use whichever IP version answers. Add
+`?resolve=a` (IPv4 only) or `?resolve=aaaa` (IPv6 only) to a peer to choose.
+
 The upstream [Yggdrasil configuration reference](https://yggdrasil-network.github.io/configurationref.html)
 explains shared network options. Uqda binary names, paths and validation behavior
 are documented here; upstream installation instructions are not Uqda instructions.

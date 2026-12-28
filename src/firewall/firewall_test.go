@@ -342,3 +342,35 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// A public key rule must cover the node's routed /64 too, because that is what
+// the warning about /64 rules tells people to use instead.
+func TestKeyRuleCoversTheNodesSubnet(t *testing.T) {
+	local, owner, other := newNode(t), newNode(t), newNode(t)
+	f := mustNew(t, config.FirewallConfig{Rules: []config.FirewallRule{{Sources: []string{hex.EncodeToString(owner.pub)}}}})
+	var device address.Address
+	copy(device[:], address.SubnetForKey(owner.pub)[:])
+	device[15] = 5
+	if !f.Inbound(tcp(device, local.addr, 1000, 22), owner.pub) {
+		t.Fatal("a device in the owner's subnet was refused")
+	}
+	if f.Inbound(tcp(device, local.addr, 1001, 22), other.pub) {
+		t.Fatal("another key was accepted for the owner's subnet")
+	}
+}
+
+func TestSubnetRulesAreReportedAsWeak(t *testing.T) {
+	owner := newNode(t)
+	subnet := net.IP(append(append([]byte(nil), address.SubnetForKey(owner.pub)[:]...), make([]byte, 8)...)).String() + "/64"
+	cfg := config.FirewallConfig{Rules: []config.FirewallRule{
+		{Sources: []string{hex.EncodeToString(owner.pub), net.IP(owner.addr[:]).String(), "*"}},
+		{Sources: []string{subnet}},
+	}}
+	if problems := Validate(cfg); len(problems) != 0 {
+		t.Fatalf("subnet rules must stay valid: %v", problems)
+	}
+	warnings := mustNew(t, cfg).Status().Warnings
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "rule 2") || !strings.Contains(warnings[0], "public key") {
+		t.Fatalf("unexpected warnings: %q", warnings)
+	}
+}

@@ -39,13 +39,20 @@ nodes on day one. In short: a global network running on top of the internet.
 
 - Each node has an **Ed25519 key pair**. The private key never leaves the device.
 - The node's **IPv6 address is calculated from its public key**, for example
-  `200:1a2b:3c4d::7`. Every Uqda address starts with `200::/7`.
-- Each node also gets a **routed `/64` subnet** (starting `300::/7`) for devices
+  `200:1a2b:3c4d::7`. Node addresses are in `200::/8`.
+- Each node also gets a **routed `/64` subnet** in `300::/8` for devices
   behind it.
 
 Because the address comes from the key, **nobody can use your address without
 your private key.** Programs that receive a connection from a Uqda address know
 it really came from the holder of that key.
+
+This holds for **node addresses**, which carry at least 112 bits of the key.
+A `/64` subnet has room for only 48, so with enough computing power someone can
+find another key with the same subnet. This has happened on the network
+([upstream report](https://github.com/yggdrasil-network/yggdrasil-go/issues/1427)).
+Give services a node address, not a `300::/8` one, whenever it matters who is
+at the other end.
 
 ## 3. Peers: how nodes connect
 

@@ -388,6 +388,9 @@ func run() int {
 			}
 			_ = table.Append([]string{label, rule})
 		}
+		for _, warning := range resp.Warnings {
+			_ = table.Append([]string{"Warning:", warning})
+		}
 		_ = table.Append([]string{"Active flows:", fmt.Sprintf("%d", resp.ActiveFlows)})
 		_ = table.Append([]string{"Allowed packets:", fmt.Sprintf("%d", resp.Allowed)})
 		_ = table.Append([]string{"Dropped packets:", fmt.Sprintf("%d", resp.Dropped)})

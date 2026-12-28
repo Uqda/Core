@@ -12,6 +12,7 @@ import (
 
 	"github.com/gologme/log"
 
+	uqda "github.com/Uqda/Core"
 	"github.com/Uqda/Core/src/address"
 	"github.com/Uqda/Core/src/config"
 	"github.com/Uqda/Core/src/core"
@@ -190,6 +191,12 @@ func (m *Uqda) RecvBuffer(buf []byte) (int, error) {
 		return 0, fmt.Errorf("Uqda is not started")
 	}
 	return m.iprwc.Read(buf)
+}
+
+// Licenses returns the license texts an app that embeds Uqda must show or
+// include, for Uqda and everything compiled into it.
+func Licenses() string {
+	return uqda.Licenses()
 }
 
 // TakeOverTUN hands an open TUN file descriptor to the node.

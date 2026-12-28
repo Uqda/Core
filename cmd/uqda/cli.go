@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	uqda "github.com/Uqda/Core"
 	"github.com/Uqda/Core/internal/cli"
 	"github.com/Uqda/Core/src/version"
 )
@@ -41,6 +42,13 @@ func dispatchCLI(args []string, advancedHelp func()) (int, bool) {
 			return 2, true
 		}
 		fmt.Println(version.DisplayName())
+		return 0, true
+	case "licenses", "license":
+		if len(args) != 1 {
+			fmt.Fprintln(os.Stderr, "Uqda: licenses takes no arguments.")
+			return 2, true
+		}
+		fmt.Print(uqda.Licenses())
 		return 0, true
 	case "status", "doctor", "peers", "info", "firewall", "autopeers", "invite", "join", "setup", "test", "commands", "find":
 	default:
